@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>每日幸运抽签工具</title>
+  <style>
+    :root {
+      --bg-start: #f7f8fc;
+      --bg-end: #eef3ff;
+      --text: #222;
+      --muted: #667085;
+      --primary: #6b8afd;
+      --primary-pressed: #5676fb;
+      --ring: rgba(107, 138, 253, .5);
+      --card: #ffffff;
+      --shadow: 0 10px 30px rgba(16, 24, 40, .08);
+      --success: #16a34a;
+    }
+
+    html, body {
+      height: 100%;
+    }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';
+      color: var(--text);
+      background: linear-gradient(180deg, var(--bg-start), var(--bg-end));
+    }
+
+    .app {
+      min-height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 720px;
+      background: var(--card);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 28px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 20px;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .main {
+      display: grid;
+      gap: 16px;
+      justify-items: center;
+      text-align: center;
+    }
+
+    /* Lottery visual */
+    .lottery {
+      width: 240px;
+      height: 220px;
+      position: relative;
+      display: grid;
+      place-items: end center;
+    }
+    .lottery svg {
+      overflow: visible;
+    }
+    /* idle micro motion */
+    .lottery .stick { transform-origin: 50% 100%; animation: stick-idle 4s ease-in-out infinite; }
+    .lottery .stick:nth-child(1) { animation-delay: .0s; }
+    .lottery .stick:nth-child(2) { animation-delay: .3s; }
+    .lottery .stick:nth-child(3) { animation-delay: .6s; }
+    .lottery .stick:nth-child(4) { animation-delay: .9s; }
+    @keyframes stick-idle { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(1.2deg); } }
+    .lottery .cup { transform-origin: 50% 100%; }
+    body.drawing .lottery .cup { animation: cup-shake .9s ease-in-out infinite; }
+    @keyframes cup-shake { 0%,100% { transform: rotate(0deg) translateY(0); } 25% { transform: rotate(-1.4deg); } 50% { transform: rotate(0.8deg) translateY(1px);} 75% { transform: rotate(-0.6deg);} }
+    /* active stick rises when drawing */
+    .lottery #activeStick { transform-origin: 50% 100%; }
+    body.drawing .lottery #activeStick { animation: stick-rise .9s ease-in-out infinite; }
+    @keyframes stick-rise {
+      0% { transform: translateY(0) rotate(0deg); }
+      40% { transform: translateY(-36px) rotate(-2deg); }
+      60% { transform: translateY(-40px) rotate(2deg); }
+      100% { transform: translateY(0) rotate(0deg); }
+    }
+
+    button.draw-btn {
+      -webkit-tap-highlight-color: transparent;
+      cursor: pointer;
+      border: 0;
+      outline: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      height: 52px;
+      padding: 0 20px;
+      border-radius: 12px;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 600;
+      font-size: 16px;
+      box-shadow: 0 6px 16px rgba(107, 138, 253, .35);
+      transition: transform .08s ease, background .2s ease, box-shadow .2s ease;
+    }
+    button.draw-btn:hover { background: var(--primary-pressed); }
+    button.draw-btn:active { transform: translateY(1px) scale(0.995); }
+    button.draw-btn:disabled {
+      background: #c7d2fe;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(255,255,255,.6);
+      border-top-color: #fff;
+      animation: spin .9s linear infinite;
+      display: none;
+    }
+    .loading .spinner { display: inline-block; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .result {
+      min-height: 120px;
+      display: grid;
+      place-items: center;
+      width: 100%;
+      margin-top: 8px;
+    }
+    .fortune-text {
+      font-size: clamp(22px, 4vw, 34px);
+      line-height: 1.35;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      color: #111827;
+      max-width: 90%;
+      text-wrap: balance;
+      opacity: 0;
+      transform: scale(0.95) translateY(8px);
+    }
+    .fortune-text.reveal {
+      animation: pop-in .7s cubic-bezier(.2,.8,.2,1) forwards;
+      text-shadow: 0 8px 28px rgba(0,0,0,.15);
+    }
+    @keyframes pop-in {
+      0% { opacity: 0; transform: scale(.92) translateY(10px); }
+      60% { opacity: 1; transform: scale(1.04) translateY(0); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .note {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    /* Fullscreen overlay for subtle glow during celebration */
+    .celebrate-glow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(1200px 600px at 50% 100%, rgba(255,255,255,.25), transparent 60%),
+                  radial-gradient(800px 400px at 0% 100%, rgba(107,138,253,.10), transparent 50%),
+                  radial-gradient(800px 400px at 100% 100%, rgba(34,197,94,.10), transparent 50%);
+      opacity: 0;
+      transition: opacity .3s ease;
+    }
+    .celebrate-glow.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <div class="header">
+        <div class="title">
+          <span aria-hidden="true">🔮</span>
+          <span>每日幸运抽签</span>
+        </div>
+        <div class="subtitle">每天一次，抽取你亲手记录的美好瞬间</div>
+      </div>
+
+      <div class="main">
+        <div class="lottery" aria-hidden="true">
+          <svg width="220" height="200" viewBox="0 0 220 200">
+            <!-- sticks in cup -->
+            <rect class="stick" x="68" y="40" width="14" height="80" rx="4" fill="#FDE68A"/>
+            <rect class="stick" x="88" y="38" width="14" height="82" rx="4" fill="#FCD34D"/>
+            <rect id="activeStick" x="106" y="36" width="14" height="90" rx="4" fill="#FBBF24"/>
+            <rect class="stick" x="126" y="42" width="14" height="78" rx="4" fill="#FCD34D"/>
+            <!-- cup shadow -->
+            <ellipse cx="112" cy="168" rx="70" ry="10" fill="rgba(0,0,0,.06)"/>
+            <!-- cup body -->
+            <g class="cup">
+              <path d="M52 80 Q112 92 172 80 L160 160 Q112 178 64 160 Z" fill="#f3f4f6"/>
+              <path d="M52 80 Q112 92 172 80" fill="none" stroke="#d1d5db" stroke-width="3"/>
+              <path d="M160 160 Q112 178 64 160" fill="none" stroke="#d1d5db" stroke-width="2"/>
+              <path d="M60 90 L164 90 L154 152 Q112 168 70 152 Z" fill="#e5e7eb"/>
+            </g>
+          </svg>
+        </div>
+        <button id="drawBtn" class="draw-btn" type="button">
+          <span class="spinner" aria-hidden="true"></span>
+          <span class="btn-text">抽一支签</span>
+        </button>
+
+        <div class="result">
+          <div id="fortuneText" class="fortune-text" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="note">小提示：为保持仪式感，每天只能抽一次哦</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="celebrateGlow" class="celebrate-glow" aria-hidden="true"></div>
+
+  <!-- Confetti library -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+  <script>
+    // ========== 数据：可在此自定义你的积极记忆 ==========
+    const fortunes = [
+      "第一次吃到妈妈做的蛋糕",
+      "独自一人在公园看书的那个下午",
+      "收到好朋友发来的暖心消息",
+      "被清晨第一缕阳光唤醒",
+      "完成一件长期拖延的小事",
+      "雨后的空气带着青草香",
+      "和家人一起看了部温馨的电影",
+      "陌生人的一个微笑",
+      "运动后全身舒坦的那一刻",
+      "工作被认真认可的瞬间",
+      "和自己和解的一天",
+      "在音乐里安静地发呆",
+      "按下快门记录下最美的光",
+      "和朋友的畅快大笑",
+      "路边花开得正好",
+      "心里忽然很踏实"
+    ];
+
+    // LocalStorage keys
+    const KEY_DATE = 'daily_fortune_date';
+    const KEY_INDEX = 'daily_fortune_index';
+
+    const drawBtn = document.getElementById('drawBtn');
+    const fortuneText = document.getElementById('fortuneText');
+    const celebrateGlow = document.getElementById('celebrateGlow');
+
+    function getTodayKey() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function setLoading(loading) {
+      drawBtn.classList.toggle('loading', loading);
+      const text = drawBtn.querySelector('.btn-text');
+      text.textContent = loading ? '抽取中…' : '抽一支签';
+      drawBtn.disabled = loading;
+      document.body.classList.toggle('drawing', loading);
+    }
+
+    function disableForToday() {
+      drawBtn.disabled = true;
+      drawBtn.querySelector('.btn-text').textContent = '今日已抽';
+    }
+
+    function revealFortune(text) {
+      fortuneText.textContent = text;
+      fortuneText.classList.remove('reveal');
+      // Force reflow for animation restart
+      void fortuneText.offsetWidth;
+      fortuneText.classList.add('reveal');
+    }
+
+    // ====== Celebration Effects: Confetti + Fireworks style bursts + Sound ======
+    function launchCelebration() {
+      celebrateGlow.classList.add('show');
+      setTimeout(() => celebrateGlow.classList.remove('show'), 1200);
+
+      const duration = 2000;
+      const end = Date.now() + duration;
+
+      // Continuous confetti rain
+      const colors = ['#6366F1', '#10B981', '#F59E0B', '#EF4444', '#06B6D4', '#F472B6'];
+
+      (function frame() {
+        confetti({
+          particleCount: 2,
+          angle: 60,
+          spread: 65,
+          origin: { x: 0 },
+          colors
+        });
+        confetti({
+          particleCount: 2,
+          angle: 120,
+          spread: 65,
+          origin: { x: 1 },
+          colors
+        });
+        if (Date.now() < end) {
+          requestAnimationFrame(frame);
+        }
+      })();
+
+      // Firework-style bursts from bottom corners
+      const firework = (x, y) => {
+        confetti({
+          particleCount: 60,
+          startVelocity: 45,
+          spread: 80,
+          origin: { x, y },
+          colors,
+          ticks: 200,
+        });
+      };
+      setTimeout(() => firework(0.15, 0.9), 200);
+      setTimeout(() => firework(0.85, 0.9), 450);
+      setTimeout(() => firework(0.5, 0.85), 700);
+
+      playTada();
+    }
+
+    // Short celebratory sound using WebAudio (no external assets)
+    function playTada() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+
+        function beep(time, freq, dur, type = 'triangle', gain = 0.12) {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, time);
+          g.gain.setValueAtTime(0, time);
+          g.gain.linearRampToValueAtTime(gain, time + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+          osc.connect(g).connect(ctx.destination);
+          osc.start(time);
+          osc.stop(time + dur + 0.02);
+        }
+
+        // A tiny "tada": two quick rising notes + sparkle
+        beep(now + 0.00, 523.25, 0.18, 'triangle', 0.16); // C5
+        beep(now + 0.12, 659.25, 0.20, 'triangle', 0.14); // E5
+        beep(now + 0.26, 783.99, 0.22, 'triangle', 0.12); // G5
+
+        // Sparkle using short high notes
+        for (let i = 0; i < 6; i++) {
+          const t = now + 0.35 + i * 0.03;
+          const freq = 1200 + Math.random() * 800;
+          beep(t, freq, 0.05, 'sine', 0.06);
+        }
+
+        // Auto close to avoid suspended contexts lingering on mobile
+        setTimeout(() => ctx.close(), 1200);
+      } catch (_) {
+        // Ignore sound errors (e.g., autoplay restrictions)
+      }
+    }
+
+    function drawFortune() {
+      const idx = Math.floor(Math.random() * fortunes.length);
+      const today = getTodayKey();
+      localStorage.setItem(KEY_DATE, today);
+      localStorage.setItem(KEY_INDEX, String(idx));
+      return fortunes[idx];
+    }
+
+    function restoreTodayIfAny() {
+      const savedDate = localStorage.getItem(KEY_DATE);
+      const savedIndex = localStorage.getItem(KEY_INDEX);
+      if (savedDate === getTodayKey() && savedIndex !== null) {
+        const i = Number(savedIndex);
+        if (!Number.isNaN(i) && i >= 0 && i < fortunes.length) {
+          revealFortune(fortunes[i]);
+          disableForToday();
+        }
+      }
+    }
+
+    // Button behavior
+    drawBtn.addEventListener('click', () => {
+      if (drawBtn.disabled) return;
+      setLoading(true);
+
+      // Simulate a short drawing delay for tension
+      setTimeout(() => {
+        const fortune = drawFortune();
+        setLoading(false);
+        disableForToday();
+        revealFortune(fortune);
+        launchCelebration();
+      }, 900);
+    });
+
+    // On load
+    restoreTodayIfAny();
+  </script>
+</body>
+</html>
+
+
+
+
+
